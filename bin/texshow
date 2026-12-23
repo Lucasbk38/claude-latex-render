@@ -1,0 +1,75 @@
+#!/bin/sh
+# texshow [-p PREFIX] [-r] [dpi] [color]: draws each stdin line as a LaTeX formula picture in the terminal
+# (kitty graphics protocol: Ghostty, kitty). A leading PREFIX (default "LATEX:") is stripped. With -r
+# (--require-prefix) only lines starting with PREFIX are formulas, others are printed as they are.
+# Blank lines, and formulas LaTeX rejects, are printed as they are.
+#   printf '%s\n' '\frac{a}{b}' | texshow   (not echo: zsh reads \f as a form feed)
+#   heat math.ht | texshow -r
+#   printf '%s\n' 'MATH: \frac{a}{b}' | texshow -r -p 'MATH:' 300
+#   heat math.ht | texshow -r > roots.png    (stdout not a terminal: one PNG of every formula, stacked)
+#   heat math.ht | texshow -r -o roots.png   (same, to a file)
+#   heat math.ht | texshow --svg > roots.svg, texshow -o roots.svg   (the same picture as SVG: vector, DPI unused)
+set -eu
+out=""; ext=png; prefix="LATEX:"; req=0
+while :; do
+  case ${1:-} in
+    -o) out=$2; shift 2 ;;
+    -p|--prefix) prefix=$2; shift 2 ;;
+    --prefix=*) prefix=${1#--prefix=}; shift ;;
+    -r|--require-prefix) req=1; shift ;;
+    --svg) ext=svg; shift ;;
+    *) break ;;
+  esac
+done
+case $out in *.svg) ext=svg ;; esac
+dir=$(dirname "$(readlink -f "$0")")
+dpi=${1:-220}; color=${2:-FCFCFA}
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/texshow.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+# The terminal's width in columns and pixels ("cols xpixel"), from the tty's window size.
+size=$(python3 -c 'import fcntl, struct, termios
+try:
+    with open("/dev/tty") as t: r, c, x, y = struct.unpack("4H", fcntl.ioctl(t, termios.TIOCGWINSZ, b"\0" * 8))
+    print(c, x)
+except OSError: print(0, 0)' 2>/dev/null || echo "0 0")
+cols=${size% *}; xpixel=${size#* }
+
+# kitty graphics: the PNG in base64, in chunks of 4096 bytes (m=1: more chunks follow); an image wider than the
+# terminal is scaled down to its width (c=columns, the height follows).
+draw() {
+  width=$(od -An -tu1 -j16 -N4 "$1" | awk 'NF { print $1 * 16777216 + $2 * 65536 + $3 * 256 + $4; exit }')
+  fit=""
+  [ "$xpixel" -gt 0 ] && [ "$width" -gt "$xpixel" ] && fit="c=$cols,"
+  base64 < "$1" | tr -d '\n' | fold -w 4096 | awk -v fit="$fit" '
+    NR > 1 { printf "\033_G%sm=1;%s\033\\", (NR == 2 ? "f=100,a=T," fit : ""), prev }
+    { prev = $0 }
+    END { printf "\033_G%sm=0;%s\033\\\n", (NR == 1 ? "f=100,a=T," fit : ""), prev }'
+}
+
+# File mode (PNG or SVG): the formulas stacked in one picture (gathered), dark text since a PNG is mostly seen on white.
+if [ -n "$out" ] || [ ! -t 1 ]; then
+  P=$prefix R=$req awk 'index($0, ENVIRON["P"]) == 1 { print substr($0, length(ENVIRON["P"]) + 1); next }
+    ENVIRON["R"] == 0 && /[^ \t]/' > "$tmp/all.tex"
+  [ -s "$tmp/all.tex" ] || { echo "texshow: no formula on stdin" >&2; exit 1; }
+  "$dir/render.sh" "$tmp/f.$ext" "${2:-000000}" "$dpi" lines < "$tmp/all.tex" > /dev/null
+  if [ -n "$out" ]; then cp "$tmp/f.$ext" "$out"; else cat "$tmp/f.$ext"; fi
+  exit 0
+fi
+
+while IFS= read -r line || [ -n "$line" ]; do
+  case $line in
+    "$prefix"*) formula=${line#"$prefix"} ;;
+    *[![:space:]]*) [ "$req" = 1 ] && { printf '%s\n' "$line"; continue; }; formula=$line ;;
+    *) printf '%s\n' "$line"; continue ;;
+  esac
+  if printf '%s\n' "$formula" | "$dir/render.sh" "$tmp/f.png" "$color" "$dpi" > /dev/null 2> "$tmp/err"; then
+    draw "$tmp/f.png"
+  elif [ ${#line} -gt 20000 ]; then
+    # tens of thousands of characters of LaTeX source help no one in a terminal: its start and the reason
+    printf '%s… (%s characters)\n' "$(printf '%s' "$line" | cut -c1-300)" "${#line}"
+    cat "$tmp/err" >&2
+  else
+    printf '%s\n' "$line"
+  fi
+done

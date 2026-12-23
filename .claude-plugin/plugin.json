@@ -1,0 +1,43 @@
+{
+  "name": "latex-render",
+  "version": "0.2.0",
+  "description": "Renders the LaTeX in Claude's replies in the terminal: display math as typeset pictures, inline math as Unicode",
+  "userConfig": {
+    "color": {
+      "type": "string",
+      "title": "Formula colour",
+      "description": "Hex colour of the rendered formulas (background stays transparent). Default: the 0x96f theme's foreground.",
+      "default": "FCFCFA"
+    },
+    "size": {
+      "type": "number",
+      "title": "Formula size",
+      "description": "Size of display formulas relative to the terminal text (1 = same size).",
+      "default": 1
+    },
+    "cellRatio": {
+      "type": "number",
+      "title": "Cell height / width",
+      "description": "Terminal cell height over width, to keep formulas from stretching (Iosevka: 2.1).",
+      "default": 2.1
+    },
+    "display": {
+      "type": "boolean",
+      "title": "Render display math",
+      "description": "Draw $$...$$, \\[...\\] and equation/align blocks as pictures.",
+      "default": true
+    },
+    "inline": {
+      "type": "boolean",
+      "title": "Unicode inline math",
+      "description": "Show inline $...$ and \\(...\\) as Unicode text (θ, ẋ, K₁, ≤).",
+      "default": true
+    }
+  },
+  "author": {
+    "name": "Lucasbk38"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/Lucasbk38/claude-latex-render",
+  "repository": "https://github.com/Lucasbk38/claude-latex-render"
+}

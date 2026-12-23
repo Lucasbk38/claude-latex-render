@@ -1,0 +1,13 @@
+{
+  "name": "claude-latex-render",
+  "owner": {
+    "name": "Lucasbk38"
+  },
+  "plugins": [
+    {
+      "name": "latex-render",
+      "source": "./",
+      "description": "Renders the LaTeX in Claude's replies in the terminal: display math as typeset pictures, inline math as Unicode"
+    }
+  ]
+}
